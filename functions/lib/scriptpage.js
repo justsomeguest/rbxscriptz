@@ -68,15 +68,6 @@ function renderScriptPage(scriptData, requestUrl) {
 
   <section class="content-card" style="margin-bottom:0;">
     <div class="section-label">Source</div>
-    <div class="protected-notice">
-      <div class="protected-notice-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-      </div>
-      <div>
-        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px;">Source Protected</div>
-        <div style="font-size:12.5px;color:var(--text2);">Script source is only served to executors. Use the loader above.</div>
-      </div>
-    </div>
     <button class="view-source-btn" id="view-source-btn" type="button">
       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
       View Source
@@ -158,28 +149,6 @@ function renderScriptPage(scriptData, requestUrl) {
     background: rgba(74,222,128,0.1);
     border-color: transparent;
     box-shadow: none;
-  }
-
-  .protected-notice {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg3);
-    margin-bottom: 12px;
-  }
-  .protected-notice-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: rgba(4,115,252,0.12);
-    color: var(--accent);
-    flex-shrink: 0;
   }
 
   .view-source-btn {
