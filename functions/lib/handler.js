@@ -1,8 +1,9 @@
 import { isAcceptedRequest } from "./detect.js";
+import { renderScriptPage } from "./scriptpage.js";
 
 const SITE_HOSTNAME = "rbxscriptz.pages.dev";
 
-function buildLoader(scriptData) {
+function buildLoader(scriptData, requestUrl) {
     const template = scriptData.loader || "loadstring(game:HttpGet(%URL%))()";
     const url = scriptData.upstreamUrl;
 
@@ -29,10 +30,12 @@ async function fetchSource(request, context, upstream) {
 
 async function serveScript(context, scriptData) {
     const request = context.request;
+    const requestUrl = new URL(request.url);
+    const isViewSource = requestUrl.searchParams.get("view") === "source";
 
     if (isAcceptedRequest(request)) {
-        // Roblox/executor: one clear loader line pointing at the source.
-        const loader = `${buildLoader(scriptData)}\n`;
+        // Roblox/executor (WinInet): one clear loader line pointing at the source.
+        const loader = `${buildLoader(scriptData, request.url)}\n`;
         return new Response(loader, {
             status: 200,
             headers: {
@@ -42,31 +45,43 @@ async function serveScript(context, scriptData) {
         });
     }
 
-    // Browser: the unobfuscated source code itself.
-    let upstream;
-    try {
-        upstream = await fetchSource(request, context, scriptData.upstreamUrl);
-    } catch {
-        return new Response("Unable to retrieve the source right now.\n", {
-            status: 502,
-            headers: { "content-type": "text/plain; charset=utf-8" },
+    // Browser: if ?view=source, serve raw source; otherwise serve the script page UI.
+    if (isViewSource) {
+        let upstream;
+        try {
+            upstream = await fetchSource(request, context, scriptData.upstreamUrl);
+        } catch {
+            return new Response("Unable to retrieve the source right now.\n", {
+                status: 502,
+                headers: { "content-type": "text/plain; charset=utf-8" },
+            });
+        }
+
+        if (!upstream.ok) {
+            return new Response("Unable to retrieve the source right now.\n", {
+                status: 502,
+                headers: { "content-type": "text/plain; charset=utf-8" },
+            });
+        }
+
+        const source = await upstream.text();
+        return new Response(source, {
+            status: 200,
+            headers: {
+                "content-type": "text/plain; charset=utf-8",
+                "cache-control": "public, max-age=300",
+                "x-content-type-options": "nosniff",
+            },
         });
     }
 
-    if (!upstream.ok) {
-        return new Response("Unable to retrieve the source right now.\n", {
-            status: 502,
-            headers: { "content-type": "text/plain; charset=utf-8" },
-        });
-    }
-
-    const source = await upstream.text();
-    return new Response(source, {
+    // Browser: serve the script page with UI, loader, and "View Source" button.
+    const html = renderScriptPage(scriptData, request.url);
+    return new Response(html, {
         status: 200,
         headers: {
-            "content-type": "text/plain; charset=utf-8",
-            "cache-control": "public, max-age=300",
-            "x-content-type-options": "nosniff",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
         },
     });
 }
