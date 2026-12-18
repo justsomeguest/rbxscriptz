@@ -25,6 +25,7 @@ local UIS = GetService("UserInputService")
 local TweenService = GetService("TweenService")
 local StarterGui = GetService("StarterGui")
 local RunService = GetService("RunService")
+local Lighting = GetService("Lighting")
 
 local LucidLoaded = false
 do
@@ -1091,6 +1092,7 @@ local Settings = {
 local ExeTabs, ExeActiveTab = {}, nil
 local currentPage, totalPages, currentQuery = 1, 1, ""
 local MusicSound, MusicFiles, MusicIndex, MusicPlaying, MusicSliderDragging = nil, {}, 1, false, false
+local MusicLoopState = false
 
 local Keywords = {"local","function","if","then","else","elseif","end","for","while","repeat","until","do","return","break","continue","in","not","and","or","nil","true","false","type","typeof","export"}
 local Globals = {"game","workspace","script","Instance","Enum","Color3","Vector2","Vector3","UDim","UDim2","CFrame","math","string","table","task","coroutine","os","utf8","ipairs","pairs","next","pcall","xpcall","tonumber","tostring","warn","print","require","select","rawequal","rawget","rawset","type","unpack","assert","error","getfenv","setfenv","getmetatable","setmetatable","loadstring","load","BrickColor","NumberSequence","ColorSequence","NumberRange","Random","Rect","Region3","TweenService","RunService","Players","ReplicatedStorage","UserInputService","HttpService","StarterGui"}
@@ -1150,6 +1152,37 @@ local function MkBtn(text, font, size, col, bg, p)
 	return b
 end
 local function MkImg(img, col, p) local i = Instance.new("ImageLabel") i.BackgroundTransparency = 1 i.BorderSizePixel = 0 i.Image = img or "" i.ImageColor3 = col i.Parent = p return i end
+local TOGGLE_OFF_COLOR = Color3.fromRGB(78, 78, 88)
+local function MkToggle(parent, state, onChanged, onX)
+	onX = onX or 18
+	local track = Instance.new("TextButton")
+	track.Name = "Toggle"
+	track.AutoButtonColor = false
+	track.Text = ""
+	track.BorderSizePixel = 0
+	track.BackgroundColor3 = state and ACCENT or TOGGLE_OFF_COLOR
+	track.Size = UDim2.new(0, 66, 0, 30)
+	track.Parent = parent
+	MkCorner(15, track)
+
+	local thumb = Instance.new("Frame")
+	thumb.Name = "Thumb"
+	thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	thumb.BorderSizePixel = 0
+	thumb.Size = UDim2.new(0, 40, 0, 26)
+	thumb.Position = state and UDim2.new(0, onX, 0, 2) or UDim2.new(0, 2, 0, 2)
+	thumb.Parent = track
+	MkCorner(13, thumb)
+
+	local ti = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	track.MouseButton1Click:Connect(function()
+		state = not state
+		TweenService:Create(track, ti, {BackgroundColor3 = state and ACCENT or TOGGLE_OFF_COLOR}):Play()
+		TweenService:Create(thumb, ti, {Position = state and UDim2.new(0, onX, 0, 2) or UDim2.new(0, 2, 0, 2)}):Play()
+		if onChanged then onChanged(state) end
+	end)
+	return track
+end
 local function MkScroll(dir, p) local s = Instance.new("ScrollingFrame") s.BackgroundTransparency = 1 s.BorderSizePixel = 0 s.ScrollBarThickness = 4 s.ScrollBarImageColor3 = Color3.fromRGB(60, 60, 70) s.ScrollingDirection = dir or Enum.ScrollingDirection.Y s.CanvasSize = UDim2.new(0,0,0,0) s.AutomaticCanvasSize = Enum.AutomaticSize.Y s.Parent = p return s end
 
 function Funcs.GetAsset(path)
@@ -1691,12 +1724,14 @@ ShowBtn.BackgroundColor3 = BG2
 ShowBtn.BackgroundTransparency = 0.05
 ShowBtn.BorderSizePixel = 0
 ShowBtn.Name = "ShowBtn"
-ShowBtn.Position = UDim2.new(0, 16, 0, 60)
+ShowBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+ShowBtn.Position = UDim2.new(0, 38, 0, 82)
 ShowBtn.Size = UDim2.new(0, 44, 0, 44)
 ShowBtn.Visible = true
 ShowBtn.ZIndex = 5
 ShowBtn.Parent = Screen
 UI.ShowBtn = ShowBtn
+local ShowBtnSize = UDim2.new(0, 44, 0, 44)
 MkCorner(22, ShowBtn)
 Instance.new("UIAspectRatioConstraint").Parent = ShowBtn
 local ShowIcon = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Logo.png") or "", Color3.fromRGB(255,255,255), ShowBtn)
@@ -1744,7 +1779,27 @@ UI.TopbarPill = TopbarPill
 local PillLayout = MkList(Enum.FillDirection.Horizontal, 4, TopbarPill)
 PillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 PillLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-MkPad(6, 6, 4, 4, TopbarPill)
+PillLayout.Padding = UDim.new(0, 0)
+MkPad(4, 4, 4, 4, TopbarPill)
+
+local TabsHolder = Instance.new("Frame")
+TabsHolder.Name = "TabsHolder"
+TabsHolder.BackgroundTransparency = 1
+TabsHolder.BorderSizePixel = 0
+TabsHolder.ClipsDescendants = true
+TabsHolder.Size = UDim2.new(0, 0, 0, 36)
+TabsHolder.LayoutOrder = 1
+TabsHolder.Parent = TopbarPill
+local TabsLayout = MkList(Enum.FillDirection.Horizontal, 4, TabsHolder)
+TabsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+local tabSpacer = Instance.new("Frame")
+tabSpacer.Name = "Spacer"
+tabSpacer.BackgroundTransparency = 1
+tabSpacer.BorderSizePixel = 0
+tabSpacer.Size = UDim2.new(0, 0, 0, 36)
+tabSpacer.LayoutOrder = 0
+tabSpacer.Parent = TabsHolder
+local TabsFullWidth = 4 + #PAGES * 36 + math.max(0, #PAGES - 1) * 4
 
 local ActivePage = "Home"
 local PageContents = {}
@@ -1756,52 +1811,19 @@ ContentArea.Name = "ContentArea"
 ContentArea.BackgroundTransparency = 1
 UI.ContentArea = ContentArea
 
-local ClosePill = MkFrame(BG2, UDim2.new(0,44,0,44), TopbarHolder)
-ClosePill.AnchorPoint = Vector2.new(1,0.5)
-ClosePill.Position = UDim2.new(1,-10,0.5,0)
-ClosePill.ZIndex = 3
-MkCorner(22, ClosePill)
-MkStroke(Color3.fromRGB(50,50,65),1,ClosePill)
-local CloseBtn = MkBtn("", GothamBold, 16, WHITE, Color3.fromRGB(0,0,0), ClosePill)
+local CloseBtnFrame = MkFrame(BG3, UDim2.new(0,36,0,36), TopbarPill)
+CloseBtnFrame.Name = "CloseTabBtn"
+CloseBtnFrame.LayoutOrder = 0
+MkCorner(18, CloseBtnFrame)
+local CloseBtn = MkBtn("", GothamMed, 12, WHITE, Color3.fromRGB(0,0,0), CloseBtnFrame)
 CloseBtn.BackgroundTransparency = 1
 CloseBtn.Size = UDim2.new(1,0,1,0)
 CloseBtn.Name = "CloseBtn"
-local CloseIcon = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Close.png") or "", TEXT, ClosePill)
+local CloseIcon = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Close.png") or "", TEXT, CloseBtnFrame)
 CloseIcon.AnchorPoint = Vector2.new(0.5,0.5)
 CloseIcon.Position = UDim2.new(0.5,0,0.5,0)
-CloseIcon.Size = UDim2.new(0.68,0,0.68,0)
+CloseIcon.Size = UDim2.new(0.65,0,0.65,0)
 UI.CloseBtn = CloseBtn
-
-local InfoPill = MkFrame(BG2, UDim2.new(0,0,0,44), TopbarHolder)
-InfoPill.AnchorPoint = Vector2.new(0,0.5)
-InfoPill.Position = UDim2.new(0,10,0.5,0)
-InfoPill.AutomaticSize = Enum.AutomaticSize.X
-InfoPill.ZIndex = 3
-MkCorner(22, InfoPill)
-MkStroke(Color3.fromRGB(50,50,65),1,InfoPill)
-local InfoLayout = MkList(Enum.FillDirection.Horizontal, 8, InfoPill)
-InfoLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-MkPad(12,12,0,0,InfoPill)
-
-local WifiIcon = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Wifi.png") or "", SUBTEXT, InfoPill)
-WifiIcon.Size = UDim2.new(0,18,0,18)
-WifiIcon.LayoutOrder = 1
-
-local PingLbl = MkLabel("0 ms", GothamMed, 12, SUBTEXT, InfoPill)
-PingLbl.Size = UDim2.new(0,42,0,44)
-PingLbl.LayoutOrder = 2
-PingLbl.TextXAlignment = Enum.TextXAlignment.Left
-UI.PingLbl = PingLbl
-
-local BoltIcon = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Bolt.png") or "", SUBTEXT, InfoPill)
-BoltIcon.Size = UDim2.new(0,18,0,18)
-BoltIcon.LayoutOrder = 3
-
-local FpsLbl = MkLabel("0 FPS", GothamMed, 12, SUBTEXT, InfoPill)
-FpsLbl.Size = UDim2.new(0,48,0,44)
-FpsLbl.LayoutOrder = 4
-FpsLbl.TextXAlignment = Enum.TextXAlignment.Left
-UI.FpsLbl = FpsLbl
 
 local function MkPageContent(name)
 	if name == "Settings" or name == "Music" or name == "Home" then
@@ -1833,7 +1855,7 @@ local function MkPageContent(name)
 end
 
 local function MkTabBtn(page, icon, order)
-	local btn = MkFrame(page=="Home" and ACCENT or BG3, UDim2.new(0,36,0,36), TopbarPill)
+	local btn = MkFrame(page=="Home" and ACCENT or BG3, UDim2.new(0,36,0,36), TabsHolder)
 	btn.BackgroundTransparency = 0
 	btn.Name = page.."TabBtn"
 	btn.LayoutOrder = order
@@ -1881,47 +1903,105 @@ function Funcs.SwitchPage(name)
 	end
 end
 
+local UIBlurName = "LucidUIBlur"
+
+local function GetUIBlur()
+	local Blur = Lighting:FindFirstChild(UIBlurName)
+	if not Blur then
+		Blur = Instance.new("BlurEffect")
+		Blur.Name = UIBlurName
+		Blur.Size = 0
+		Blur.Enabled = false
+		Blur.Parent = Lighting
+	end
+	return Blur
+end
+
+local function SetUIBlur(Enabled)
+	local Blur = GetUIBlur()
+	Blur.Enabled = Enabled
+	Blur.Size = Enabled and 24 or 0
+end
+
+local function DestroyUIBlur()
+	local Blur = Lighting:FindFirstChild(UIBlurName)
+	if Blur then pcall(function() Blur:Destroy() end) end
+end
+
 function Funcs.OpenUI()
+	local Blur = GetUIBlur()
 	Overlay.BackgroundTransparency = 1
 	Overlay.Visible = true
-	Main.Position = UDim2.new(0.5, 0, 0.42, 0)
-	Main.Visible = true
-	ShowBtn.Visible = false
+	Main.Position = UDim2.new(0.5, 0, 0.5, 0)
+	ShowBtn.Visible = true
+	ShowBtn.Size = ShowBtnSize
 
 	if Settings.Animations then
-		TweenService:Create(Overlay, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency=0.55}):Play()
-		TweenService:Create(Main, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Position=UDim2.new(0.5, 0, 0.5, 0)
-		}):Play()
+		TabsHolder.Size = UDim2.new(0, 0, 0, 36)
+		Blur.Enabled = true
+		Blur.Size = 0
+
+		task.spawn(function()
+			local t1 = TweenService:Create(ShowBtn, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Size = UDim2.new(0,0,0,0)})
+			t1:Play()
+			t1.Completed:Wait()
+			ShowBtn.Visible = false
+
+			Main.Visible = true
+			local t2a = TweenService:Create(Overlay, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0.55})
+			local t2b = TweenService:Create(Blur, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = 24})
+			t2a:Play()
+			t2b:Play()
+			t2a.Completed:Wait()
+
+			local t3 = TweenService:Create(TabsHolder, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, TabsFullWidth, 0, 36)})
+			t3:Play()
+			t3.Completed:Wait()
+		end)
 	else
+		Main.Visible = true
+		ShowBtn.Visible = false
+		TabsHolder.Size = UDim2.new(0, TabsFullWidth, 0, 36)
 		Overlay.BackgroundTransparency = 0.55
-		Main.Position = UDim2.new(0.5, 0, 0.5, 0)
+		SetUIBlur(true)
 	end
 end
 
 function Funcs.CloseUI()
 	Funcs.ClearCache()
 	if Settings.Animations then
-		TweenService:Create(Overlay, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency=1}):Play()
-		TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-			Position=UDim2.new(0.5, 0, 0.42, 0)
-		}):Play()
-		task.delay(0.22, function()
+		local Blur = GetUIBlur()
+		task.spawn(function()
+			local t1 = TweenService:Create(TabsHolder, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 36)})
+			t1:Play()
+			t1.Completed:Wait()
+
+			ShowBtn.Visible = true
+			ShowBtn.Size = UDim2.new(0,0,0,0)
+			local t2a = TweenService:Create(Overlay, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
+			local t2b = TweenService:Create(Blur, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Size = 0})
+			local t2c = TweenService:Create(ShowBtn, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = ShowBtnSize})
+			t2a:Play()
+			t2b:Play()
+			t2c:Play()
+			t2a.Completed:Wait()
+			Blur.Enabled = false
 			Main.Visible = false
 			Overlay.Visible = false
-			ShowBtn.Visible = true
-			ShowBtn.BackgroundTransparency = 0.05
 		end)
 	else
 		Main.Visible = false
 		Overlay.Visible = false
+		Overlay.BackgroundTransparency = 1
+		TabsHolder.Size = UDim2.new(0, 0, 0, 36)
 		ShowBtn.Visible = true
-		ShowBtn.BackgroundTransparency = 0.05
+		ShowBtn.Size = ShowBtnSize
+		SetUIBlur(false)
 	end
 end
 
 function Funcs.Dragify(obj)
-    local XPadding = 16
+    local XPadding = 12
     local YPadding = 12
     local dragging, dragStart, startPos = false, nil, nil
 
@@ -1945,8 +2025,10 @@ function Funcs.Dragify(obj)
             local vp = workspace.CurrentCamera.ViewportSize
             local sz = obj.AbsoluteSize
 
-            local nx = math.clamp(startPos.X.Offset + delta.X, XPadding, vp.X - sz.X - XPadding)
-            local ny = math.clamp(startPos.Y.Offset + delta.Y, YPadding, vp.Y - sz.Y - YPadding)
+            local ax = obj.AnchorPoint.X * sz.X
+            local ay = obj.AnchorPoint.Y * sz.Y
+            local nx = math.clamp(startPos.X.Offset + delta.X, XPadding + ax, vp.X - sz.X - XPadding + ax)
+            local ny = math.clamp(startPos.Y.Offset + delta.Y, YPadding + ay, vp.Y - sz.Y - YPadding + ay)
 
             obj.Position = UDim2.new(startPos.X.Scale, nx, startPos.Y.Scale, ny)
         end
@@ -2113,8 +2195,6 @@ Customize Lucid to your liking.
 			local pc = #Players:GetPlayers()
 			local mx = Players.MaxPlayers
 			UI.StatsLabel.Text = string.format("FPS: %d  •  Ping: %d ms  •  Mem: %d MB\nPlayers: %d/%d  •  PlaceId: %d", fps, ping, mem, pc, mx, game.PlaceId)
-			UI.FpsLbl.Text = fps.." FPS"
-			UI.PingLbl.Text = ping.." ms"
 		end)
 	end
 end
@@ -2150,7 +2230,7 @@ do
 	local addTabBtn = MkBtn("", GothamBold, 20, WHITE, ACCENT, tabBar)
 	addTabBtn.AnchorPoint = Vector2.new(1,0.5)
 	addTabBtn.Position = UDim2.new(1,-5,0.5,0)
-	addTabBtn.Size = UDim2.new(0,32,0,32)
+	addTabBtn.Size = UDim2.new(0,34,1,-8)
 	addTabBtn.Name = "AddTab"
 	MkCorner(8, addTabBtn)
 	local atRatio = Instance.new("UIAspectRatioConstraint")
@@ -2445,7 +2525,7 @@ do
 	local ctbl = MkList(Enum.FillDirection.Horizontal, 8, consoleTopBar)
 	ctbl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	ctbl.VerticalFlex = Enum.UIFlexAlignment.Fill
-	MkPad(10,10,0,0,consoleTopBar)
+	MkPad(10,10,4,4,consoleTopBar)
 
 	local consoleTitleIco = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Console.png") or "", SUBTEXT, consoleTopBar)
 	consoleTitleIco.Size = UDim2.new(0,18,0,18)
@@ -2459,7 +2539,7 @@ do
 
 	local consoleClearBtn = MkBtn("Clear", GothamMed, 12, TEXT, BG3, consoleTopBar)
 	consoleClearBtn.LayoutOrder = 3
-	consoleClearBtn.Size = UDim2.new(0,52,0,26)
+	consoleClearBtn.Size = UDim2.new(0,52,0,28)
 	MkCorner(6, consoleClearBtn)
 
 	local consoleScroll = Instance.new("ScrollingFrame")
@@ -2563,12 +2643,13 @@ do
 	MkCorner(10, searchBar)
 	MkStroke(Color3.fromRGB(40,40,50),1,searchBar)
 	local sbl = MkList(Enum.FillDirection.Horizontal, 6, searchBar)
-	sbl.VerticalAlignment = Enum.VerticalAlignment.Center
-	MkPad(8,6,0,0,searchBar)
+	sbl.HorizontalFlex = Enum.UIFlexAlignment.Fill
+	sbl.VerticalFlex = Enum.UIFlexAlignment.Fill
+	MkPad(8,6,4,4,searchBar)
 
 	local srcBtn = MkBtn("● RScripts", GothamMed, 13, Color3.fromRGB(80,220,120), BG3, searchBar)
 	srcBtn.LayoutOrder = 1
-	srcBtn.Size = UDim2.new(0,110,0,32)
+	srcBtn.Size = UDim2.new(0,110,0,38)
 	MkCorner(8, srcBtn)
 	UI.SourceBtn = srcBtn
 
@@ -2582,14 +2663,14 @@ do
 	sbox.TextColor3 = TEXT
 	sbox.Text = ""
 	sbox.TextXAlignment = Enum.TextXAlignment.Left
-	sbox.Size = UDim2.new(1,-195,0,32)
+	sbox.Size = UDim2.new(1,0,1,0)
 	sbox.LayoutOrder = 2
 	sbox.ClearTextOnFocus = false
 	sbox.Parent = searchBar
 	UI.SearchBox = sbox
 
 	local filterBtn = MkBtn("", GothamMed, 12, SUBTEXT, BG3, searchBar)
-	filterBtn.Size = UDim2.new(0,75,0,32)
+	filterBtn.Size = UDim2.new(0,75,0,38)
 	filterBtn.LayoutOrder = 3
 	filterBtn.ClipsDescendants = true
 	MkCorner(8, filterBtn)
@@ -2903,6 +2984,7 @@ do
 	MkPad(0,0,10,10,ScriptsContent)
 	local sl = MkList(Enum.FillDirection.Vertical, 8, ScriptsContent)
 	sl.HorizontalFlex = Enum.UIFlexAlignment.Fill
+	sl.VerticalFlex = Enum.UIFlexAlignment.Fill
 
 	local searchBar = MkFrame(BG2, UDim2.new(1,0,0,46), ScriptsContent)
 	searchBar.LayoutOrder = 1
@@ -2911,7 +2993,7 @@ do
 	local sbl = MkList(Enum.FillDirection.Horizontal, 6, searchBar)
 	sbl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	sbl.VerticalFlex = Enum.UIFlexAlignment.Fill
-	MkPad(8,6,0,0,searchBar)
+	MkPad(8,6,4,4,searchBar)
 
 	local sbox2 = Instance.new("TextBox")
 	sbox2.BackgroundTransparency = 1
@@ -3310,18 +3392,14 @@ do
 	loopLbl.Size = UDim2.new(1,0,0,14)
 	loopLbl.TextXAlignment = Enum.TextXAlignment.Left
 	loopLbl.LayoutOrder = 1
-	local loopToggle = MkBtn("OFF", GothamMed, 13, Color3.fromRGB(200,70,70), BG3, loopCol)
-	loopToggle.Size = UDim2.new(1,0,0,36)
-	loopToggle.LayoutOrder = 2
-	MkCorner(7, loopToggle)
-	UI.MusicLoopToggle = loopToggle
-	local loopState = false
-	loopToggle.MouseButton1Click:Connect(function()
-		loopState = not loopState
-		loopToggle.Text = loopState and "ON" or "OFF"
-		loopToggle.TextColor3 = loopState and Color3.fromRGB(80,200,120) or Color3.fromRGB(200,70,70)
+	local loopToggleHolder = MkFrame(Color3.fromRGB(0,0,0), UDim2.new(1,0,0,30), loopCol)
+	loopToggleHolder.BackgroundTransparency = 1
+	loopToggleHolder.LayoutOrder = 2
+	local loopToggle = MkToggle(loopToggleHolder, MusicLoopState, function(loopState)
+		MusicLoopState = loopState
 		if MusicSound then MusicSound.Looped = loopState end
-	end)
+	end, 22)
+	UI.MusicLoopToggle = loopToggle
 
 	local musicListScroll = MkFrame(Color3.fromRGB(0,0,0), UDim2.new(1,0,0,0), MusicContent)
 	musicListScroll.BackgroundTransparency = 1
@@ -3365,7 +3443,7 @@ do
 		MusicSound.SoundId = assetId
 		MusicSound.Volume = tonumber(UI.MusicVolumeBox.Text) or 1
 		MusicSound.PlaybackSpeed = tonumber(UI.MusicSpeedBox.Text) or 1
-		MusicSound.Looped = loopState
+		MusicSound.Looped = MusicLoopState
 		MusicSound.Parent = Workspace
 		MusicSound:Play()
 		MusicPlaying = true
@@ -3658,18 +3736,11 @@ do
 	end)
 
 	local animRow = MkSettingRow("Animations", 2)
-	local animToggle = MkBtn(Settings.Animations and "ON" or "OFF", GothamMed, 13, Settings.Animations and Color3.fromRGB(80,200,120) or Color3.fromRGB(200,70,70), BG3, animRow)
-	animToggle.LayoutOrder = 2
-	animToggle.Size = UDim2.new(0,72,0,32)
-	MkCorner(8, animToggle)
-	MkStroke(Color3.fromRGB(45,45,55), 1, animToggle)
-	MkPad(8,8,4,4,animToggle)
-	animToggle.MouseButton1Click:Connect(function()
-		Settings.Animations = not Settings.Animations
-		animToggle.Text = Settings.Animations and "ON" or "OFF"
-		animToggle.TextColor3 = Settings.Animations and Color3.fromRGB(80,200,120) or Color3.fromRGB(200,70,70)
+	local animToggle = MkToggle(animRow, Settings.Animations, function(on)
+		Settings.Animations = on
 		Funcs.SaveSettings()
 	end)
+	animToggle.LayoutOrder = 2
 
 	local themes = {"Default Dark", "Midnight", "Amethyst", "Crimson", "Emerald", "Ocean"}
 	Funcs.CreateDropdown(SettingsContent, "Theme Preset", themes, Settings.ThemePreset or "Default Dark", function(selected)
@@ -3750,6 +3821,7 @@ do
 		pcall(function() Screen:Destroy() end)
 		pcall(function() ShowBtn:Destroy() end)
 		pcall(function() Overlay:Destroy() end)
+		DestroyUIBlur()
 	end)
 	local clearBtn = MkBtn("Clear", GothamMed, 13, WHITE, BG3, clearCacheRow)
 	clearBtn.LayoutOrder = 2
@@ -3780,18 +3852,6 @@ Funcs.UpdateStats()
 
 coroutine.wrap(function()
 	while Screen and Screen.Parent do
-		pcall(function()
-			local fps = math.floor(workspace:GetRealPhysicsFPS() or 0)
-			local ping = math.floor((Player:GetNetworkPing() or 0)*1000)
-			UI.FpsLbl.Text = fps.." FPS"
-			UI.PingLbl.Text = ping.." ms"
-		end)
-		task.wait(0.1)
-	end
-end)()
-
-coroutine.wrap(function()
-	while Screen and Screen.Parent do
 		pcall(Funcs.UpdateStats)
 		pcall(Funcs.UpdateMusicSlider)
 		task.wait(1)
@@ -3801,6 +3861,7 @@ end)()
 Players.PlayerRemoving:Connect(function(player)
 	if player==Player then
 		if MusicSound then MusicSound:Stop() MusicSound:Destroy() end
+		DestroyUIBlur()
 		Funcs.ClearCache()
 	end
 end)
