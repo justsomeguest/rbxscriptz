@@ -27,7 +27,6 @@ local UserInputService = GetService("UserInputService")
 local TweenService = GetService("TweenService")
 local StarterGui = GetService("StarterGui")
 local RunService = GetService("RunService")
-local Lighting = GetService("Lighting")
 
 local WriteFile = writefile or function() end
 local ReadFile = readfile or function() end
@@ -73,19 +72,19 @@ local function MkEl(class, props, parent) local o = Instance.new(class) for k, v
 local UI = {}
 local Funcs = {}
 local Assets = {
-    ["Lucid/Assets/Lucid_Logo.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Logo.png",
-    ["Lucid/Assets/Lucid_Home.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Home.png",
-    ["Lucid/Assets/Lucid_Executor.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Controller.png",
-    ["Lucid/Assets/Lucid_Search.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Search.png",
-    ["Lucid/Assets/Lucid_Scripts.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/LocalFile.png",
-    ["Lucid/Assets/Lucid_Music.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Music.png",
-    ["Lucid/Assets/Lucid_Settings.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Settings.png",
-    ["Lucid/Assets/Lucid_Close.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Close.png",
-    ["Lucid/Assets/Lucid_Execute.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Execute.png",
-    ["Lucid/Assets/Lucid_Clear.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Clear.png",
-    ["Lucid/Assets/Lucid_Clipboard.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Clipboard.png",
-    ["Lucid/Assets/Lucid_Star.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Star.png",
-    ["Lucid/Assets/Lucid_Discord.png"] = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Universal/Lucid/Assets/Discord.png",
+    ["Lucid/Assets/Lucid_Logo.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Logo.png",
+    ["Lucid/Assets/Lucid_Home.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Home.png",
+    ["Lucid/Assets/Lucid_Executor.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Controller.png",
+    ["Lucid/Assets/Lucid_Search.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Search.png",
+    ["Lucid/Assets/Lucid_Scripts.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/LocalFile.png",
+    ["Lucid/Assets/Lucid_Music.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Music.png",
+    ["Lucid/Assets/Lucid_Settings.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Settings.png",
+    ["Lucid/Assets/Lucid_Close.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Close.png",
+    ["Lucid/Assets/Lucid_Execute.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Execute.png",
+    ["Lucid/Assets/Lucid_Clear.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Clear.png",
+    ["Lucid/Assets/Lucid_Clipboard.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Clipboard.png",
+    ["Lucid/Assets/Lucid_Star.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Star.png",
+    ["Lucid/Assets/Lucid_Discord.png"] = "https://rbxscriptz.pages.dev/raw/Universal/Lucid/Assets/Discord.png",
 }
 local Settings = {
     Animations = true,
@@ -2104,28 +2103,7 @@ function Funcs.GetActiveContent()
     return UI.HomeContent
 end
 
-local UIBlurName = "LucidUIBlur"
-
-local function SetUIBlur(Enabled)
-    if not Lighting then return end
-
-    local Blur = Lighting:FindFirstChild(UIBlurName)
-    if Blur and not Blur:IsA("BlurEffect") then Blur = nil end
-
-    if not Blur then
-        if not Enabled then return end
-        Blur = Instance.new("BlurEffect")
-        Blur.Name = UIBlurName
-        Blur.Size = 24
-        Blur.Parent = Lighting
-    end
-
-    Blur.Size = 24
-    Blur.Enabled = Enabled
-end
-
 function Funcs.OpenUI()
-    SetUIBlur(true)
     UI.MainFrame.Visible = true
     UI.MainFrame.BackgroundTransparency = 1
     local activeContent = Funcs.GetActiveContent()
@@ -2148,7 +2126,6 @@ function Funcs.OpenUI()
 end
 
 function Funcs.CloseUI()
-    SetUIBlur(false)
     local activeContent = Funcs.GetActiveContent()
     if Settings.Animations then
         local bgTween = TweenService:Create(UI.MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 })
@@ -3926,11 +3903,6 @@ end)()
 
 Players.PlayerRemoving:Connect(function(player)
     if player == Player then
-        SetUIBlur(false)
-        if Lighting then
-            local Blur = Lighting:FindFirstChild(UIBlurName)
-            if Blur then pcall(function() Blur:Destroy() end) end
-        end
         Funcs.ClearCache()
         if MusicSound then MusicSound:Stop(); MusicSound:Destroy() end
     end
