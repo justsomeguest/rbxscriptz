@@ -2093,8 +2093,55 @@ do
 	statsL.TextYAlignment = Enum.TextYAlignment.Top
 	UI.StatsLabel = statsL
 
+	local TeleportService = GetService("TeleportService")
+
+	local function LeaveGame()
+		pcall(function() game:Shutdown() end)
+		pcall(function() Player:Kick("You left the game.") end)
+	end
+
+	local function RejoinServer()
+		pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Player) end)
+	end
+
+	local function RespawnCharacter()
+		local char = Player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.Health = 0
+		else
+			pcall(function() Player:LoadCharacter() end)
+		end
+	end
+
+	local function ServerHop()
+		pcall(function() TeleportService:Teleport(game.PlaceId, {Player}) end)
+	end
+
+	local qaRow = MkFrame(Color3.fromRGB(0,0,0), UDim2.new(1,0,0,36), HomeContent)
+	qaRow.BackgroundTransparency = 1
+	qaRow.BorderSizePixel = 0
+	qaRow.LayoutOrder = 2
+	local qaList = MkList(Enum.FillDirection.Horizontal, 8, qaRow)
+	qaList.HorizontalFlex = Enum.UIFlexAlignment.Fill
+
+	local function MkQuickAction(text, order, callback)
+		local b = MkBtn(text, GothamMed, 13, TEXT, BG2, qaRow)
+		b.LayoutOrder = order
+		b.Size = UDim2.new(0.25, 0, 1, 0)
+		MkCorner(10, b)
+		MkStroke(Color3.fromRGB(40, 40, 50), 1, b)
+		b.MouseButton1Click:Connect(callback)
+		return b
+	end
+
+	UI.QuickLeave = MkQuickAction("Leave", 1, LeaveGame)
+	UI.QuickRejoin = MkQuickAction("Rejoin", 2, RejoinServer)
+	UI.QuickRespawn = MkQuickAction("Respawn", 3, RespawnCharacter)
+	UI.QuickServerhop = MkQuickAction("Serverhop", 4, ServerHop)
+
 	local infoBox = MkFrame(BG2, UDim2.new(1,0,0,0), HomeContent)
-	infoBox.LayoutOrder = 2
+	infoBox.LayoutOrder = 3
 	infoBox.AutomaticSize = Enum.AutomaticSize.Y
 	MkCorner(10, infoBox)
 	MkStroke(Color3.fromRGB(40,40,50),1,infoBox)

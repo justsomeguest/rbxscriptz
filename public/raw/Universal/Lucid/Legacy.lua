@@ -1845,6 +1845,15 @@ function Funcs.ApplyTheme()
     UI.InfoLabel2Stroke.Color = Settings.SecondaryAccentColor
     UI.PlayerHeadshotStroke.Color = Settings.SecondaryAccentColor
 
+    UI.QuickLeave.BackgroundColor3 = Settings.AccentColor
+    UI.QuickRejoin.BackgroundColor3 = Settings.AccentColor
+    UI.QuickRespawn.BackgroundColor3 = Settings.AccentColor
+    UI.QuickServerhop.BackgroundColor3 = Settings.AccentColor
+    UI.QuickLeaveStroke.Color = Settings.SecondaryAccentColor
+    UI.QuickRejoinStroke.Color = Settings.SecondaryAccentColor
+    UI.QuickRespawnStroke.Color = Settings.SecondaryAccentColor
+    UI.QuickServerhopStroke.Color = Settings.SecondaryAccentColor
+
     UI.MusicPlayBtn.BackgroundColor3 = Settings.AccentColor
     UI.MusicPrevBtn.BackgroundColor3 = Settings.AccentColor
     UI.MusicNextBtn.BackgroundColor3 = Settings.AccentColor
@@ -2707,11 +2716,71 @@ UI.InfoLabel = MkEl("TextLabel", {BackgroundTransparency = 1, BorderSizePixel = 
 UI.InfoLabelStroke = MkStroke(Color3.fromRGB(0, 64, 180), UI.InfoLabel)
 UI.InfoLabelStroke.Name = "InfoLabelStroke"
 
+local TeleportService = GetService("TeleportService")
+
+local function LeaveGame()
+    pcall(function() game:Shutdown() end)
+    pcall(function() Player:Kick("You left the game.") end)
+end
+
+local function RejoinServer()
+    pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Player) end)
+end
+
+local function RespawnCharacter()
+    local char = Player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.Health = 0
+    else
+        pcall(function() Player:LoadCharacter() end)
+    end
+end
+
+local function ServerHop()
+    pcall(function() TeleportService:Teleport(game.PlaceId, {Player}) end)
+end
+
+UI.QuickActions = MkEl("Frame", {BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 2,
+    Name = "QuickActions", Size = UDim2.new(1, 0, 0, 34)}, UI.HomeInfo)
+
+UI.QuickActionsLayout = MkList(Enum.FillDirection.Horizontal, 6, UI.QuickActions)
+UI.QuickActionsLayout.HorizontalFlex = Enum.UIFlexAlignment.Fill
+UI.QuickActionsLayout.VerticalFlex = Enum.UIFlexAlignment.Fill
+
+local QuickActionData = {
+    {Name = "QuickLeave", Text = "Leave", Callback = LeaveGame},
+    {Name = "QuickRejoin", Text = "Rejoin", Callback = RejoinServer},
+    {Name = "QuickRespawn", Text = "Respawn", Callback = RespawnCharacter},
+    {Name = "QuickServerhop", Text = "Serverhop", Callback = ServerHop}
+}
+
+for i, action in ipairs(QuickActionData) do
+    local btn = MkEl("TextButton", {BackgroundColor3 = Settings.AccentColor, BorderSizePixel = 0,
+        FontFace = BuilderSans, LayoutOrder = i, Name = action.Name,
+        Size = UDim2.new(0.25, 0, 1, 0), Text = action.Text,
+        TextColor3 = Color3.fromRGB(255, 255, 255), TextScaled = true,
+        TextWrapped = true}, UI.QuickActions)
+
+    MkCorner(6, btn)
+
+    local stroke = MkStroke(Settings.SecondaryAccentColor, btn)
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Name = action.Name .. "Stroke"
+
+    MkPad(4, 4, 4, 4, btn)
+
+    UI[action.Name] = btn
+    UI[action.Name .. "Stroke"] = stroke
+
+    btn.MouseButton1Click:Connect(action.Callback)
+end
+
 UI.InfoLabel2 = Instance.new("TextLabel")
 UI.InfoLabel2.AutomaticSize = Enum.AutomaticSize.Y
 UI.InfoLabel2.BackgroundTransparency = 1
 UI.InfoLabel2.BorderSizePixel = 0
-UI.InfoLabel2.LayoutOrder = 2
+UI.InfoLabel2.LayoutOrder = 3
 UI.InfoLabel2.Name = "InfoLabel2"
 UI.InfoLabel2.RichText = true
 UI.InfoLabel2.Size = UDim2.new(1, 0, 0, 0)
