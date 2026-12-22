@@ -272,9 +272,6 @@ local State = {
 	LastActionStatus = "Idle",
 	queuedToasts = {},
 	Shutdown = false,
-	ChatLogs = {},
-	ChatScopeUserId = nil,
-	ChatOnlyConnected = false,
 }
 
 function Funcs.UID(length)
@@ -1763,26 +1760,6 @@ Handlers.notify = function(args)
 	return true, "notification shown"
 end
 
-Handlers.chat_send = function(args)
-	local text = Funcs.SafeText(args and args.text, 200, "")
-	if text == "" then
-		return false, "message is empty"
-	end
-	local ok, err = pcall(function()
-		local TextChatService = game:GetService("TextChatService")
-		local channels = TextChatService:FindFirstChild("TextChannels")
-		local general = channels and channels:FindFirstChild("RBXGeneral")
-		if not general then
-			error("RBXGeneral channel not found")
-		end
-		general:SendAsync(text)
-	end)
-	if not ok then
-		return false, Funcs.Truncate(tostring(err), 120)
-	end
-	return true, "sent as " .. LocalPlayer.Name
-end
-
 Handlers.play_sound = function(args)
 	return Audio.Play(args)
 end
@@ -3116,7 +3093,6 @@ local NAV_PAGES = {
 	{ key = "Audio", label = "Audio" },
 	{ key = "Visual", label = "Visual" },
 	{ key = "Fun", label = "Fun" },
-	{ key = "Chat", label = "Chat Logs" },
 	{ key = "Settings", label = "Settings" },
 }
 
@@ -3279,8 +3255,6 @@ function Gui.SwitchPage(pageKey)
 	if pageKey == "Dashboard" then
 		Gui.RenderParticipants()
 		Gui.RenderSelection()
-	elseif pageKey == "Chat" then
-		Gui.RenderChatLogs()
 	end
 
 	local scroll = UI.PageScrolls and UI.PageScrolls[pageKey]
@@ -4056,8 +4030,6 @@ function Gui.RenderParticipants()
 			and "No CPanel participants connected"
 			or "No participants match your search"
 	end
-
-	Gui.RefreshChatScopeOptions()
 end
 
 local selectionToken = 0
@@ -5074,326 +5046,6 @@ function Gui.BuildFunPage()
 	end
 end
 
-local CHAT_KEEP_MAX = 200
-local CHAT_RENDER_MAX = 40
-local CHAT_SEEN = {}
-local CHAT_SEEN_COUNT = 0
-local ChatScopeOptions = {}
-local ChatScopeUserIds = {}
-local chatHooked = false
-
-local function ChatStamp()
-	local ok, stamp = pcall(function()
-		return os.date("%H:%M:%S")
-	end)
-	return (ok and stamp) or ""
-end
-
-function Gui.ChatTargetJobId()
-	if State.ChatScopeUserId then
-		for _, entry in ipairs(State.Participants) do
-			if entry.userId == State.ChatScopeUserId then
-				return tostring(entry.jobId or ""), entry
-			end
-		end
-	end
-	return tostring(game.JobId or ""), nil
-end
-
-local function ConnectedUserIds()
-	local set = {}
-	for _, entry in ipairs(State.Participants) do
-		set[entry.userId] = true
-	end
-	return set
-end
-
-function Gui.FilteredChatLogs()
-	local jobId = Gui.ChatTargetJobId()
-	local connected = State.ChatOnlyConnected and ConnectedUserIds() or nil
-	local out = {}
-	for _, entry in ipairs(State.ChatLogs) do
-		if entry.jobId == jobId then
-			if not connected or connected[entry.userId] or entry.userId == LocalPlayer.UserId then
-				out[#out + 1] = entry
-			end
-		end
-	end
-	return out
-end
-
-function Gui.RecordChat(message)
-	if type(message) ~= "table" and type(message) ~= "userdata" then
-		return
-	end
-	local textSource = message.TextSource
-	local userId = tonumber(textSource and textSource.UserId) or 0
-	local text = tostring(message.Text or "")
-	if text == "" or userId == 0 then
-		return
-	end
-
-	local messageId = tostring(message.MessageId or "")
-	if messageId ~= "" then
-		local key = messageId .. "|" .. userId
-		if CHAT_SEEN[key] then
-			return
-		end
-		CHAT_SEEN[key] = true
-		CHAT_SEEN_COUNT = CHAT_SEEN_COUNT + 1
-		if CHAT_SEEN_COUNT > 2000 then
-			table.clear(CHAT_SEEN)
-			CHAT_SEEN_COUNT = 0
-		end
-	end
-
-	local username = nil
-	if textSource then
-		local ok, name = pcall(function()
-			return textSource.Name
-		end)
-		if ok and type(name) == "string" and name ~= "" then
-			username = name
-		end
-	end
-	if not username then
-		local player = Players:GetPlayerByUserId(userId)
-		username = player and player.Name or ("user" .. tostring(userId))
-	end
-
-	local logs = State.ChatLogs
-	logs[#logs + 1] = {
-		userId = userId,
-		username = username,
-		text = text,
-		jobId = tostring(game.JobId or ""),
-		stamp = ChatStamp(),
-	}
-	while #logs > CHAT_KEEP_MAX do
-		table.remove(logs, 1)
-	end
-
-	if UI.ActivePage == "Chat" then
-		Gui.RenderChatLogs()
-	end
-end
-
-function Gui.StartChatCapture()
-	if chatHooked then
-		return
-	end
-	chatHooked = true
-	pcall(function()
-		game:GetService("TextChatService").MessageReceived:Connect(function(message)
-			pcall(function()
-				Gui.RecordChat(message)
-			end)
-		end)
-	end)
-end
-
-function Gui.RefreshChatScopeOptions()
-	local previous = State.ChatScopeUserId
-	table.clear(ChatScopeOptions)
-	table.clear(ChatScopeUserIds)
-	ChatScopeOptions[1] = "This server"
-	ChatScopeUserIds[1] = false
-
-	local index = 1
-	for _, entry in ipairs(State.Participants) do
-		if entry.role ~= "developer" then
-			ChatScopeOptions[#ChatScopeOptions + 1] = entry.username
-			ChatScopeUserIds[#ChatScopeUserIds + 1] = entry.userId
-			if previous and entry.userId == previous then
-				index = #ChatScopeOptions
-			end
-		end
-	end
-
-	if previous and index == 1 then
-		State.ChatScopeUserId = nil
-	end
-
-	if UI.ChatScopeCycle then
-		UI.ChatScopeCycle.SetIndex(index)
-	end
-end
-
-function Gui.RenderChatLogs()
-	local list = UI.ChatList
-	if not list then
-		return
-	end
-
-	local filtered = Gui.FilteredChatLogs()
-	local jobId, scopeEntry = Gui.ChatTargetJobId()
-	local elsewhere = (scopeEntry ~= nil) and (jobId ~= tostring(game.JobId or ""))
-
-	if UI.ChatScopeLabel then
-		local scopeText
-		if elsewhere then
-			scopeText = "No logs — " .. Funcs.Truncate(scopeEntry.username, 20) .. " is in another server"
-		elseif scopeEntry then
-			scopeText = "Showing this server, scoped to " .. Funcs.Truncate(scopeEntry.username, 20)
-		else
-			scopeText = "Showing this server"
-		end
-		if State.ChatOnlyConnected then
-			scopeText = scopeText .. "  ·  connected only"
-		end
-		UI.ChatScopeLabel.Text = scopeText
-	end
-
-	for _, child in ipairs(list:GetChildren()) do
-		if child:IsA("TextLabel") then
-			child:Destroy()
-		end
-	end
-
-	if #filtered == 0 then
-		local emptyText
-		if elsewhere then
-			emptyText = "No logs — that server is not this client's server, so nothing was ever received from it."
-		elseif State.ChatOnlyConnected then
-			emptyText = "No messages from connected CPanel users in this server yet."
-		else
-			emptyText = "Nothing logged yet — messages appear here as this client receives them."
-		end
-		local empty = MkLabel(emptyText, F_MED, 12, SUBTEXT, list)
-		empty.Name = "ChatEmpty"
-		empty.Size = UDim2.new(1, 0, 0, 0)
-		empty.AutomaticSize = Enum.AutomaticSize.Y
-		empty.LayoutOrder = 1
-		empty.TextXAlignment = Enum.TextXAlignment.Left
-		empty.TextYAlignment = Enum.TextYAlignment.Top
-		empty.TextWrapped = true
-		return
-	end
-
-	local first = math.max(1, #filtered - CHAT_RENDER_MAX + 1)
-	for index = first, #filtered do
-		local entry = filtered[index]
-		local row = MkLabel("", F_REG, 12, TEXT, list)
-		row.Name = "ChatRow"
-		row.Size = UDim2.new(1, 0, 0, 0)
-		row.AutomaticSize = Enum.AutomaticSize.Y
-		row.LayoutOrder = index
-		row.TextXAlignment = Enum.TextXAlignment.Left
-		row.TextYAlignment = Enum.TextYAlignment.Top
-		row.TextWrapped = true
-		row.RichText = false
-		row.TextColor3 = (entry.userId == LocalPlayer.UserId) and ACCENT or TEXT
-		row.Text = string.format("[%s] %s: %s", entry.stamp, entry.username, entry.text)
-	end
-end
-
-function Gui.BuildChatLogsPage()
-	local scroll = PageScroll("Chat")
-
-	local headCard = MkCardAuto(scroll, 1)
-	MkPadding(14, 14, 12, 12, headCard)
-	local headLayout = MkList(Enum.FillDirection.Vertical, 8, headCard)
-	headLayout.HorizontalFlex = Enum.UIFlexAlignment.Fill
-
-	MkHeading(headCard, "Chat Logs", 1)
-	MkHint(headCard, "Live messages this client can receive, grouped by the server they were said in. Only Connected Users narrows the list to messages from connected CPanel users instead of the whole server.", 2)
-
-	local scopeRow = Instance.new("Frame")
-	scopeRow.BackgroundTransparency = 1
-	scopeRow.BorderSizePixel = 0
-	scopeRow.Size = UDim2.new(1, 0, 0, 32)
-	scopeRow.LayoutOrder = 3
-	scopeRow.Parent = headCard
-
-	local scopeCaption = MkLabel("Show", F_MED, 12, SUBTEXT, scopeRow)
-	scopeCaption.Size = UDim2.new(0, 44, 1, 0)
-	scopeCaption.Position = UDim2.new(0, 0, 0, 0)
-	scopeCaption.TextXAlignment = Enum.TextXAlignment.Left
-
-	UI.ChatScopeCycle = Gui.MakeCycle(scopeRow, ChatScopeOptions, 1, 0, function(_, index)
-		State.ChatScopeUserId = ChatScopeUserIds[index] or nil
-		Gui.RenderChatLogs()
-	end)
-	UI.ChatScopeCycle.button.AnchorPoint = Vector2.new(1, 0.5)
-	UI.ChatScopeCycle.button.Position = UDim2.new(1, 0, 0.5, 0)
-	UI.ChatScopeCycle.button.Size = UDim2.new(0, 180, 0, 30)
-
-	UI.ChatScopeLabel = MkLabel("", F_REG, 11, SUBTEXT, headCard)
-	UI.ChatScopeLabel.Size = UDim2.new(1, 0, 0, 0)
-	UI.ChatScopeLabel.AutomaticSize = Enum.AutomaticSize.Y
-	UI.ChatScopeLabel.LayoutOrder = 4
-	UI.ChatScopeLabel.TextXAlignment = Enum.TextXAlignment.Left
-	UI.ChatScopeLabel.TextWrapped = true
-
-	local toggleRow = Instance.new("Frame")
-	toggleRow.BackgroundTransparency = 1
-	toggleRow.BorderSizePixel = 0
-	toggleRow.Size = UDim2.new(1, 0, 0, 30)
-	toggleRow.LayoutOrder = 5
-	toggleRow.Parent = headCard
-
-	local toggleLabel = MkLabel("Only Connected Users", F_MED, 13, TEXT, toggleRow)
-	toggleLabel.Size = UDim2.new(1, -60, 1, 0)
-	toggleLabel.Position = UDim2.new(0, 0, 0, 0)
-	toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-	local onlyToggle = Gui.MakeToggle(toggleRow, State.ChatOnlyConnected, function(value)
-		State.ChatOnlyConnected = value
-		Gui.RenderChatLogs()
-	end)
-	onlyToggle.holder.AnchorPoint = Vector2.new(1, 0.5)
-	onlyToggle.holder.Position = UDim2.new(1, 0, 0.5, 0)
-
-	local logScroll = MkScroll(headCard, Enum.ScrollingDirection.Y)
-	logScroll.Name = "ChatLogList"
-	logScroll.BackgroundColor3 = BG3
-	logScroll.BackgroundTransparency = 0
-	logScroll.BorderSizePixel = 0
-	logScroll.Size = UDim2.new(1, 0, 0, 236)
-	logScroll.LayoutOrder = 6
-	MkCorner(8, logScroll)
-	MkStroke(BORDER, 1, logScroll)
-	MkPadding(10, 10, 10, 10, logScroll)
-	MkList(Enum.FillDirection.Vertical, 6, logScroll)
-	UI.ChatList = logScroll
-
-	local sendCard = MkCardAuto(scroll, 2)
-	MkPadding(14, 14, 12, 12, sendCard)
-	local sendLayout = MkList(Enum.FillDirection.Vertical, 8, sendCard)
-	sendLayout.HorizontalFlex = Enum.UIFlexAlignment.Fill
-
-	MkHeading(sendCard, "Send as selected user", 1)
-	MkHint(sendCard, "Sends TextChatService.TextChannels.RBXGeneral:SendAsync(text) on the selected participant's own client, so it goes out under their name. Pick someone in the Dashboard first.", 2)
-
-	local sendRow = Instance.new("Frame")
-	sendRow.BackgroundTransparency = 1
-	sendRow.BorderSizePixel = 0
-	sendRow.Size = UDim2.new(1, 0, 0, 34)
-	sendRow.LayoutOrder = 3
-	sendRow.Parent = sendCard
-
-	local sendBox = MkInput(sendRow, "Message to send…", 0)
-	sendBox.Size = UDim2.new(1, -118, 0, 34)
-	sendBox.Position = UDim2.new(0, 0, 0, 0)
-	UI.ChatSendBox = sendBox
-
-	local sendBtn = MkBtn("Send", F_BOLD, 13, Contrast(ACCENT), ACCENT, sendRow)
-	sendBtn.Size = UDim2.new(0, 106, 0, 34)
-	sendBtn.AnchorPoint = Vector2.new(1, 0.5)
-	sendBtn.Position = UDim2.new(1, 0, 0.5, 0)
-	MkCorner(8, sendBtn)
-
-	sendBtn.MouseButton1Click:Connect(function()
-		Gui.RunAction("chat_send", "Chat", function()
-			return { text = sendBox.Text }
-		end, sendBtn)
-	end)
-
-	Gui.RefreshChatScopeOptions()
-	Gui.RenderChatLogs()
-	Gui.SetStatus("Chat", "", nil)
-end
-
 function Gui.BuildSettingsPage()
 	local scroll = PageScroll("Settings")
 
@@ -5668,7 +5320,6 @@ function Gui.BuildAllPages()
 	Gui.BuildAudioPage()
 	Gui.BuildVisualPage()
 	Gui.BuildFunPage()
-	Gui.BuildChatLogsPage()
 	Gui.BuildSettingsPage()
 end
 
@@ -5779,7 +5430,6 @@ end)
 
 Funcs.LoadSettings()
 Gui.ApplyTheme(Settings.Theme)
-Gui.StartChatCapture()
 
 task.spawn(function()
 	Funcs.GetAsset("CPanel/CPN_Logo.png")
