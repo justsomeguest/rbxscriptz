@@ -2133,7 +2133,7 @@ do
 	MkPad(6,6,6,6,ExeContent)
 	local el = MkList(Enum.FillDirection.Vertical, 4, ExeContent)
 
-	local tabBar = MkFrame(BG2, UDim2.new(1,0,0,30), ExeContent)
+	local tabBar = MkFrame(BG2, UDim2.new(1,0,0,32), ExeContent)
 	tabBar.LayoutOrder = 1
 	local tbScroll = Instance.new("ScrollingFrame")
 	tbScroll.BackgroundTransparency = 1
@@ -2157,7 +2157,7 @@ do
 	addTabIco.Position = UDim2.new(0.5,0,0.5,0)
 	addTabIco.Size = UDim2.new(0.6,0,0.6,0)
 
-	local editorArea = MkFrame(BG2, UDim2.new(1,0,1,-64), ExeContent)
+	local editorArea = MkFrame(BG2, UDim2.new(1,0,1,-70), ExeContent)
 	editorArea.LayoutOrder = 2
 	UI.ExeEditorArea = editorArea
 
@@ -2359,7 +2359,7 @@ do
 	MkPad(6,6,6,6,ConsoleContent)
 	local cl = MkList(Enum.FillDirection.Vertical, 4, ConsoleContent)
 
-	local consoleTopBar = MkFrame(BG2, UDim2.new(1,0,0,28), ConsoleContent)
+	local consoleTopBar = MkFrame(BG2, UDim2.new(1,0,0,32), ConsoleContent)
 	consoleTopBar.LayoutOrder = 1
 	
 	local consoleTitleIco = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Console.png") or "", SUBTEXT, consoleTopBar)
@@ -2373,7 +2373,7 @@ do
 
 	local consoleClearBtn = MkBtn("", GothamMed, 11, TEXT, BG3, consoleTopBar)
 	consoleClearBtn.Size = UDim2.new(0,54,0,22)
-	consoleClearBtn.Position = UDim2.new(1,-58,0,3)
+	consoleClearBtn.Position = UDim2.new(1,-58,0,5)
 	local clrIco = MkImg(Funcs.GetAsset("Lucid/Assets/Lucid_Clear.png") or "", TEXT, consoleClearBtn)
 	clrIco.Size = UDim2.new(0,12,0,12)
 	clrIco.Position = UDim2.new(0,4,0.5,-6)

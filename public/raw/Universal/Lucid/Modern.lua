@@ -2284,10 +2284,14 @@ do
 	el.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	el.VerticalFlex = Enum.UIFlexAlignment.Fill
 
-	local tabBar = MkFrame(BG2, UDim2.new(1,0,0,42), ExeContent)
+	local tabBar = MkFrame(BG2, UDim2.new(1,0,0,40), ExeContent)
 	tabBar.LayoutOrder = 1
 	tabBar.Name = "TabBar"
 	MkCorner(8, tabBar)
+	local tabSc = Instance.new("UISizeConstraint")
+	tabSc.MinSize = Vector2.new(0, 40)
+	tabSc.MaxSize = Vector2.new(2147483647, 40)
+	tabSc.Parent = tabBar
 	local tbScroll = Instance.new("ScrollingFrame")
 	tbScroll.BackgroundTransparency = 1
 	tbScroll.BorderSizePixel = 0
@@ -2332,10 +2336,14 @@ do
 	MkStroke(Color3.fromRGB(40,40,50),1,editorArea)
 	UI.ExeEditorArea = editorArea
 
-	local bottomBar = MkFrame(BG2, UDim2.new(1,0,0,50), ExeContent)
+	local bottomBar = MkFrame(BG2, UDim2.new(1,0,0,48), ExeContent)
 	bottomBar.LayoutOrder = 3
 	bottomBar.Name = "BottomBar"
 	MkCorner(8, bottomBar)
+	local bbSc = Instance.new("UISizeConstraint")
+	bbSc.MinSize = Vector2.new(0, 48)
+	bbSc.MaxSize = Vector2.new(2147483647, 48)
+	bbSc.Parent = bottomBar
 	local bbL = MkList(Enum.FillDirection.Horizontal, 8, bottomBar)
 	bbL.VerticalFlex = Enum.UIFlexAlignment.Fill
 	MkPad(10,10,8,8,bottomBar)
@@ -2637,10 +2645,14 @@ do
 	cl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	cl.VerticalFlex = Enum.UIFlexAlignment.Fill
 
-	local consoleTopBar = MkFrame(BG2, UDim2.new(1,0,0,36), ConsoleContent)
+	local consoleTopBar = MkFrame(BG2, UDim2.new(1,0,0,40), ConsoleContent)
 	consoleTopBar.LayoutOrder = 1
 	MkCorner(8, consoleTopBar)
 	MkStroke(Color3.fromRGB(40,40,50),1,consoleTopBar)
+	local ctSc = Instance.new("UISizeConstraint")
+	ctSc.MinSize = Vector2.new(0, 40)
+	ctSc.MaxSize = Vector2.new(2147483647, 40)
+	ctSc.Parent = consoleTopBar
 	local ctbl = MkList(Enum.FillDirection.Horizontal, 8, consoleTopBar)
 	ctbl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	ctbl.VerticalFlex = Enum.UIFlexAlignment.Fill
@@ -2757,10 +2769,14 @@ do
 	sl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	sl.VerticalFlex = Enum.UIFlexAlignment.Fill
 
-	local searchBar = MkFrame(BG2, UDim2.new(1,0,0,46), SearchContent)
+	local searchBar = MkFrame(BG2, UDim2.new(1,0,0,40), SearchContent)
 	searchBar.LayoutOrder = 1
 	MkCorner(10, searchBar)
 	MkStroke(Color3.fromRGB(40,40,50),1,searchBar)
+	local srchSc = Instance.new("UISizeConstraint")
+	srchSc.MinSize = Vector2.new(0, 40)
+	srchSc.MaxSize = Vector2.new(2147483647, 40)
+	srchSc.Parent = searchBar
 	local sbl = MkList(Enum.FillDirection.Horizontal, 6, searchBar)
 	sbl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	sbl.VerticalFlex = Enum.UIFlexAlignment.Fill
@@ -3105,10 +3121,14 @@ do
 	sl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	sl.VerticalFlex = Enum.UIFlexAlignment.Fill
 
-	local searchBar = MkFrame(BG2, UDim2.new(1,0,0,46), ScriptsContent)
+	local searchBar = MkFrame(BG2, UDim2.new(1,0,0,40), ScriptsContent)
 	searchBar.LayoutOrder = 1
 	MkCorner(10, searchBar)
 	MkStroke(Color3.fromRGB(40,40,50),1,searchBar)
+	local sScriptSc = Instance.new("UISizeConstraint")
+	sScriptSc.MinSize = Vector2.new(0, 40)
+	sScriptSc.MaxSize = Vector2.new(2147483647, 40)
+	sScriptSc.Parent = searchBar
 	local sbl = MkList(Enum.FillDirection.Horizontal, 6, searchBar)
 	sbl.HorizontalFlex = Enum.UIFlexAlignment.Fill
 	sbl.VerticalFlex = Enum.UIFlexAlignment.Fill
