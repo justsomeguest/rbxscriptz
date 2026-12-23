@@ -1175,6 +1175,34 @@ local function MkPad(l, r, t, b, p)
 	return pad 
 end
 
+local function EnableBoxScroll(box, frame)
+	local sx, sy, sc = nil, nil, nil
+	local function begin(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			sx, sy = input.Position.X, input.Position.Y
+			sc = frame.CanvasPosition
+		end
+	end
+	local function move(input)
+		if not sc then return end
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+			local dx = sx - input.Position.X
+			local dy = sy - input.Position.Y
+			local maxX = math.max(0, frame.AbsoluteCanvasSize.X - frame.AbsoluteSize.X)
+			local maxY = math.max(0, frame.AbsoluteCanvasSize.Y - frame.AbsoluteSize.Y)
+			frame.CanvasPosition = Vector2.new(math.clamp(sc.X + dx, 0, maxX), math.clamp(sc.Y + dy, 0, maxY))
+		end
+	end
+	local function stop(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			sx, sy, sc = nil, nil, nil
+		end
+	end
+	box.InputBegan:Connect(begin)
+	box.InputChanged:Connect(move)
+	box.InputEnded:Connect(stop)
+end
+
 function Funcs.GetAsset(path)
 	if not LoadAsset then return nil end
 	if not IsFolder("Lucid") then MakeFolder("Lucid") end
@@ -1863,6 +1891,7 @@ end
 
 function Funcs.CloseUI()
 	Funcs.ClearCache()
+	if UI.NewScriptPopup then UI.NewScriptPopup.Visible = false end
 	Main.Visible = false
 	Overlay.Visible = false
 	ShowBtn.Visible = true
@@ -2185,6 +2214,7 @@ do
 		end
 		ExeActiveTab2 = tabData
 		tabData.inputFrame.Visible = true
+		task.defer(function() if tabData.SyncBoxHeight then tabData.SyncBoxHeight() end end)
 		if tabData.tabBtn then tabData.tabBtn.BackgroundColor3 = ACCENT end
 	end
 	UI.SwitchExeTab = SwitchExeTab
@@ -2199,17 +2229,20 @@ do
 		tabBtn.Size = UDim2.new(0,60,1,0)
 
 		local inputFrame = Instance.new("ScrollingFrame")
-		inputFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		inputFrame.AutomaticCanvasSize = Enum.AutomaticSize.XY
 		inputFrame.BackgroundTransparency = 1
 		inputFrame.BorderSizePixel = 0
-		inputFrame.ScrollBarThickness = 0
+		inputFrame.CanvasSize = UDim2.new(0,0,0,0)
+		inputFrame.ScrollBarThickness = 4
+		inputFrame.ScrollBarImageColor3 = Color3.fromRGB(75,75,75)
+		inputFrame.ScrollingDirection = Enum.ScrollingDirection.XY
 		inputFrame.Size = UDim2.new(1,0,1,0)
 		inputFrame.Visible = false
 		inputFrame.Parent = editorArea
 		MkPad(6,6,6,6,inputFrame)
 
 		local highlight = Instance.new("TextLabel")
-		highlight.AutomaticSize = Enum.AutomaticSize.Y
+		highlight.AutomaticSize = Enum.AutomaticSize.XY
 		highlight.BackgroundTransparency = 1
 		highlight.FontFace = Inconsolata
 		highlight.RichText = true
@@ -2217,13 +2250,14 @@ do
 		highlight.Text = ""
 		highlight.TextColor3 = WHITE
 		highlight.TextSize = 13
-		highlight.TextWrapped = true
+		highlight.TextWrapped = false
 		highlight.TextXAlignment = Enum.TextXAlignment.Left
 		highlight.TextYAlignment = Enum.TextYAlignment.Top
+		highlight.Active = false
+		highlight.Selectable = false
 		highlight.Parent = inputFrame
 
 		local inputBox = Instance.new("TextBox")
-		inputBox.AutomaticSize = Enum.AutomaticSize.Y
 		inputBox.BackgroundTransparency = 1
 		inputBox.BorderSizePixel = 0
 		inputBox.ClearTextOnFocus = false
@@ -2236,15 +2270,60 @@ do
 		inputBox.TextColor3 = Color3.fromRGB(0,0,0)
 		inputBox.TextTransparency = 1
 		inputBox.TextSize = 13
-		inputBox.TextWrapped = true
+		inputBox.TextWrapped = false
 		inputBox.TextXAlignment = Enum.TextXAlignment.Left
 		inputBox.TextYAlignment = Enum.TextYAlignment.Top
+		inputBox.AutomaticSize = Enum.AutomaticSize.None
 		inputBox.Parent = inputFrame
+		EnableBoxScroll(inputBox, inputFrame)
+
+		local function SyncBoxSize()
+			local fw = math.max(0, inputFrame.AbsoluteSize.X - 12)
+			local fh = math.max(0, inputFrame.AbsoluteSize.Y - 12)
+			local hw = highlight.AbsoluteSize.X
+			local hh = highlight.AbsoluteSize.Y
+			inputBox.Size = UDim2.new(0, math.max(hw, fw), 0, math.max(hh, fh))
+		end
+		tabData.SyncBoxHeight = SyncBoxSize
+		highlight:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncBoxSize)
+		inputFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncBoxSize)
+		SyncBoxSize()
 
 		inputBox:GetPropertyChangedSignal("Text"):Connect(function()
 			tabData.code = inputBox.Text
 			highlight.Text = Funcs.Highlight(inputBox.Text)
+			SyncBoxSize()
 		end)
+
+		local function ScrollToCaret()
+			local pos = inputBox.CursorPosition
+			if not pos or pos < 1 then return end
+			local before = string.sub(inputBox.Text, 1, pos - 1)
+			local lineIdx = 0
+			for i = 1, #before do
+				if string.byte(before, i) == 10 then lineIdx = lineIdx + 1 end
+			end
+			local lines = 1
+			local txt = inputBox.Text
+			for i = 1, #txt do
+				if string.byte(txt, i) == 10 then lines = lines + 1 end
+			end
+			local lh = lines > 0 and (highlight.AbsoluteSize.Y / lines) or inputBox.TextSize
+			if lh <= 0 then return end
+			local y = lineIdx * lh
+			local cp = inputFrame.CanvasPosition
+			local viewH = inputFrame.AbsoluteSize.Y - 12
+			local ny = cp.Y
+			if y < cp.Y then
+				ny = y
+			elseif y + lh > cp.Y + viewH then
+				ny = y + lh - viewH
+			end
+			if ny ~= cp.Y then
+				inputFrame.CanvasPosition = Vector2.new(cp.X, math.max(0, ny))
+			end
+		end
+		inputBox:GetPropertyChangedSignal("CursorPosition"):Connect(ScrollToCaret)
 
 		tabData.tabBtn = tabBtn
 		tabData.inputFrame = inputFrame
@@ -2758,16 +2837,18 @@ do
 	NewScriptPopup.BorderSizePixel = 1
 	NewScriptPopup.BorderColor3 = BORDER
 	NewScriptPopup.Position = UDim2.new(0.5,0,0.5,0)
-	NewScriptPopup.Size = UDim2.new(0,320,0,200)
+	NewScriptPopup.Size = UDim2.new(0,320,0,260)
 	NewScriptPopup.Visible = false
 	NewScriptPopup.ZIndex = 10
 	NewScriptPopup.Parent = Screen
+	UI.NewScriptPopup = NewScriptPopup
 
 	MkPad(8,8,8,8,NewScriptPopup)
 	local nsl = MkList(Enum.FillDirection.Vertical, 4, NewScriptPopup)
 
 	local function MkInputField(placeholder, multiline)
 		local box = Instance.new("TextBox")
+		local parent = NewScriptPopup
 		box.BackgroundColor3 = BG3
 		box.BorderSizePixel = 1
 		box.BorderColor3 = BORDER
@@ -2780,12 +2861,26 @@ do
 		box.TextXAlignment = Enum.TextXAlignment.Left
 		if multiline then
 			box.MultiLine = true
+			box.TextWrapped = true
 			box.TextYAlignment = Enum.TextYAlignment.Top
-			box.Size = UDim2.new(1,0,0,80)
+			box.Size = UDim2.new(1,0,0,0)
+			box.AutomaticSize = Enum.AutomaticSize.Y
+
+			local scroll = Instance.new("ScrollingFrame")
+			scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+			scroll.BackgroundTransparency = 1
+			scroll.BorderSizePixel = 0
+			scroll.CanvasSize = UDim2.new(0,0,0,0)
+			scroll.ScrollBarThickness = 4
+			scroll.ScrollBarImageColor3 = BORDER
+			scroll.Size = UDim2.new(1,0,0,140)
+			scroll.LayoutOrder = 3
+			scroll.Parent = NewScriptPopup
+			parent = scroll
 		else
 			box.Size = UDim2.new(1,0,0,26)
 		end
-		box.Parent = NewScriptPopup
+		box.Parent = parent
 		return box
 	end
 

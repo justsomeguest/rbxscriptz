@@ -70,6 +70,34 @@ local function MkSize(minV, maxV, p) local s = Instance.new("UISizeConstraint") 
 local function MkAspect(ratio, p) local a = Instance.new("UIAspectRatioConstraint") a.AspectRatio = ratio or 1 a.Parent = p return a end
 local function MkEl(class, props, parent) local o = Instance.new(class) for k, v in pairs(props) do o[k] = v end o.Parent = parent return o end
 
+local function EnableBoxScroll(box, frame)
+    local sx, sy, sc = nil, nil, nil
+    local function begin(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            sx, sy = input.Position.X, input.Position.Y
+            sc = frame.CanvasPosition
+        end
+    end
+    local function move(input)
+        if not sc then return end
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+            local dx = sx - input.Position.X
+            local dy = sy - input.Position.Y
+            local maxX = math.max(0, frame.AbsoluteCanvasSize.X - frame.AbsoluteSize.X)
+            local maxY = math.max(0, frame.AbsoluteCanvasSize.Y - frame.AbsoluteSize.Y)
+            frame.CanvasPosition = Vector2.new(math.clamp(sc.X + dx, 0, maxX), math.clamp(sc.Y + dy, 0, maxY))
+        end
+    end
+    local function stop(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            sx, sy, sc = nil, nil, nil
+        end
+    end
+    box.InputBegan:Connect(begin)
+    box.InputChanged:Connect(move)
+    box.InputEnded:Connect(stop)
+end
+
 local UI = {}
 local Funcs = {}
 local Assets = {
@@ -2158,6 +2186,7 @@ end
 
 function Funcs.CloseUI()
     SetUIBlur(false)
+    if UI.NewScriptFrame then UI.NewScriptFrame.Visible = false end
     local activeContent = Funcs.GetActiveContent()
     if Settings.Animations then
         local bgTween = TweenService:Create(UI.MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 })
@@ -2303,6 +2332,7 @@ function Funcs.SwitchExeTab(tabData)
     end
     ExeActiveTab = tabData
     tabData.inputFrame.Visible = true
+    task.defer(function() if tabData.SyncBoxHeight then tabData.SyncBoxHeight() end end)
     local tabBtn = tabData.tabBtn
     if tabBtn then
         local activeLine = tabBtn:FindFirstChild("ActiveLine")
@@ -2355,11 +2385,11 @@ function Funcs.CreateExeTab(name)
         Size = UDim2.new(0, 16, 0, 16), Text = "X",
         TextColor3 = Color3.fromRGB(160, 160, 160), TextScaled = true}, tabBtn)
 
-    local inputFrame = MkEl("ScrollingFrame", {AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    local inputFrame = MkEl("ScrollingFrame", {AutomaticCanvasSize = Enum.AutomaticSize.XY,
         BackgroundColor3 = Color3.fromRGB(19, 19, 19),
         BorderSizePixel = 0, CanvasSize = UDim2.new(0, 0, 0, 0),
         Name = "ExeInputFrame_" .. tabData.name,
-        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollingDirection = Enum.ScrollingDirection.XY,
         ScrollBarThickness = 6, Size = UDim2.new(1, 0, 1, 0),
         Visible = false}, UI.ExeEditorArea)
 
@@ -2370,30 +2400,73 @@ function Funcs.CreateExeTab(name)
 
     MkCorner(6, inputFrame)
 
-    local highlight = MkEl("TextLabel", {AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+    local highlight = MkEl("TextLabel", {AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1,
         FontFace = Inconsolata, Name = "Highlight", RichText = true,
         Size = UDim2.new(1, 0, 0, 0), Text = "",
         TextColor3 = Color3.fromRGB(255, 255, 255), TextSize = 18,
-        TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Top, Active = false,
         Selectable = false}, inputFrame)
 
-    local inputBox = MkEl("TextBox", {AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+    local inputBox = MkEl("TextBox", {BackgroundTransparency = 1,
         BorderSizePixel = 0, ClearTextOnFocus = false, FontFace = Inconsolata,
         MultiLine = true, Name = "InputBox",
         PlaceholderColor3 = Color3.fromRGB(255, 255, 255),
         PlaceholderText = "Enter code here...", Size = UDim2.new(1, 0, 0, 0),
         Text = "", TextColor3 = Color3.fromRGB(255, 255, 255), TextSize = 18,
-        TextTransparency = 1, TextWrapped = true,
+        TextTransparency = 1, TextWrapped = false,
         TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top}, inputFrame)
+        TextYAlignment = Enum.TextYAlignment.Top, AutomaticSize = Enum.AutomaticSize.None}, inputFrame)
 
-    MkSize(Vector2.new(0, 200), Vector2.new(2147483647, 2147483647), inputBox)
+    EnableBoxScroll(inputBox, inputFrame)
+
+    local function SyncBoxSize()
+        local fw = math.max(0, inputFrame.AbsoluteSize.X - 12)
+        local fh = math.max(0, inputFrame.AbsoluteSize.Y - 12)
+        local hw = highlight.AbsoluteSize.X
+        local hh = highlight.AbsoluteSize.Y
+        inputBox.Size = UDim2.new(0, math.max(hw, fw), 0, math.max(hh, fh))
+    end
+    tabData.SyncBoxHeight = SyncBoxSize
+    highlight:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncBoxSize)
+    inputFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncBoxSize)
+    SyncBoxSize()
 
     inputBox:GetPropertyChangedSignal("Text"):Connect(function()
         tabData.code = inputBox.Text
         highlight.Text = Funcs.Highlight(inputBox.Text)
+        SyncBoxSize()
     end)
+
+    local function ScrollToCaret()
+        local pos = inputBox.CursorPosition
+        if not pos or pos < 1 then return end
+        local before = string.sub(inputBox.Text, 1, pos - 1)
+        local lineIdx = 0
+        for i = 1, #before do
+            if string.byte(before, i) == 10 then lineIdx = lineIdx + 1 end
+        end
+        local lines = 1
+        local txt = inputBox.Text
+        for i = 1, #txt do
+            if string.byte(txt, i) == 10 then lines = lines + 1 end
+        end
+        local lh = lines > 0 and (highlight.AbsoluteSize.Y / lines) or inputBox.TextSize
+        if lh <= 0 then return end
+        local y = lineIdx * lh
+        local cp = inputFrame.CanvasPosition
+        local viewH = inputFrame.AbsoluteSize.Y - 12
+        local ny = cp.Y
+        if y < cp.Y then
+            ny = y
+        elseif y + lh > cp.Y + viewH then
+            ny = y + lh - viewH
+        end
+        if ny ~= cp.Y then
+            inputFrame.CanvasPosition = Vector2.new(cp.X, math.max(0, ny))
+        end
+    end
+    inputBox:GetPropertyChangedSignal("CursorPosition"):Connect(ScrollToCaret)
 
     tabData.tabBtn = tabBtn
     tabData.inputFrame = inputFrame
@@ -3645,7 +3718,7 @@ MkEl("Frame", {BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 2,
 UI.NewScriptFrame = MkEl("Frame", {AnchorPoint = Vector2.new(0.5, 0.5),
     BackgroundColor3 = Color3.fromRGB(11, 11, 11), BorderSizePixel = 0,
     Name = "NewScriptFrame", Position = UDim2.new(0.5, 0, 0.5, 0),
-    Size = UDim2.new(0, 408, 0, 214), Visible = false, ZIndex = 2}, UI.ScreenGui)
+    Size = UDim2.new(0, 408, 0, 280), Visible = false, ZIndex = 2}, UI.ScreenGui)
 
 UI.NewScriptFrameStroke = MkStroke(Color3.fromRGB(0, 99, 255), UI.NewScriptFrame)
 UI.NewScriptFrameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -3686,12 +3759,21 @@ MkPad(4, 4, 4, 4, UI.DescBox)
 UI.DescBoxStroke = MkStroke(Color3.fromRGB(36, 36, 36), UI.DescBox)
 UI.DescBoxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
-UI.ScriptBox = MkEl("TextBox", {BackgroundColor3 = Color3.fromRGB(19, 19, 19), BorderSizePixel = 0,
-    FontFace = Inconsolata, LayoutOrder = 3, Name = "ScriptBox",
-    PlaceholderText = "Enter script...", Size = UDim2.new(0, 76, 0, 80),
+UI.ScriptBoxScroll = MkEl("ScrollingFrame", {AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(0, 0, 0, 0),
+    LayoutOrder = 3, Name = "ScriptBoxScroll",
+    ScrollBarThickness = 4, ScrollingDirection = Enum.ScrollingDirection.Y,
+    Size = UDim2.new(1, 0, 0, 150)}, UI.NewScriptFrame)
+
+MkCorner(6, UI.ScriptBoxScroll)
+
+UI.ScriptBox = MkEl("TextBox", {AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundColor3 = Color3.fromRGB(19, 19, 19), BorderSizePixel = 0,
+    FontFace = Inconsolata, MultiLine = true, Name = "ScriptBox",
+    PlaceholderText = "Enter script...", Size = UDim2.new(1, 0, 0, 0),
     Text = "", TextColor3 = Color3.fromRGB(255, 255, 255), TextSize = 20,
     TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
-    TextYAlignment = Enum.TextYAlignment.Top}, UI.NewScriptFrame)
+    TextYAlignment = Enum.TextYAlignment.Top}, UI.ScriptBoxScroll)
 
 MkPad(4, 4, 4, 4, UI.ScriptBox)
 
