@@ -99,7 +99,7 @@ UI.Button.BorderSizePixel = 0
 UI.Button.Image = GetAsset("Shiftlock.png")
 UI.Button.ImageColor3 = Color3.fromRGB(255, 255, 255)
 UI.Button.Name = "Shiftlock"
-UI.Button.Position = UDim2.new(0, 18, 0, 16)
+UI.Button.Position = UDim2.new(0, 16, 0, 60)
 UI.Button.Size = UDim2.new(0, 54, 0, 54)
 UI.Button.Parent = UI.ScreenGui
 
