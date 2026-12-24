@@ -451,9 +451,14 @@ do
 				local bp = Dir .. "/" .. p
 				local content = FRead(bp)
 				if type(content) ~= "string" then
-					failures = failures + 1
 					FailAt[p] = now
-					Issue(p, "not present in backup")
+					if FExists(bp) then
+						failures = failures + 1
+						Issue(p, "not present in backup")
+					else
+						if Mark._Issues then Mark._Issues[p] = nil end
+						if e and (not e.d or e.d == 0) then e.d = now; MarkDirty = true end
+					end
 				elseif e.s and #content ~= e.s then
 					failures = failures + 1
 					FailAt[p] = now
@@ -2392,6 +2397,15 @@ do
 	UI.ClrBtn = ClrClick
 	local CopyClick = MkBottomBtn("Copy", "Lucid/Assets/Lucid_Clipboard.png", 3)
 	UI.CopyBtn = CopyClick
+	local SaveClick = MkBottomBtn("Save", "Lucid/Assets/Lucid_Star.png", 4)
+	UI.SaveBtn = SaveClick
+	SaveClick.MouseButton1Click:Connect(function()
+		if not ExeActiveTab2 or not UI.NewScriptPopup then return end
+		if UI.NewScriptNameBox then UI.NewScriptNameBox.Text = "" end
+		if UI.NewScriptDescBox then UI.NewScriptDescBox.Text = "" end
+		if UI.NewScriptCodeBox then UI.NewScriptCodeBox.Text = ExeActiveTab2.inputBox.Text end
+		UI.NewScriptPopup.Visible = true
+	end)
 
 	local function GetNextTabName()
 		local existing = {}
@@ -3370,6 +3384,10 @@ do
 	local nameBox3 = MkInputField("Script name...", 1, false)
 	local descBox3 = MkInputField("Description...", 2, false)
 	local codeBox3 = MkInputField("-- Source here...", 3, true)
+
+	UI.NewScriptNameBox = nameBox3
+	UI.NewScriptDescBox = descBox3
+	UI.NewScriptCodeBox = codeBox3
 
 	local popupBtns = MkFrame(Color3.fromRGB(0,0,0), UDim2.new(1,0,0,32), NewScriptPopup)
 	popupBtns.BackgroundTransparency = 1

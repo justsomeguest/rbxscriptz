@@ -463,9 +463,14 @@ do
                 local bp = Dir .. "/" .. p
                 local content = FRead(bp)
                 if type(content) ~= "string" then
-                    failures = failures + 1
                     FailAt[p] = now
-                    Issue(p, "not present in backup")
+                    if FExists(bp) then
+                        failures = failures + 1
+                        Issue(p, "not present in backup")
+                    else
+                        if Mark._Issues then Mark._Issues[p] = nil end
+                        if e and (not e.d or e.d == 0) then e.d = now; MarkDirty = true end
+                    end
                 elseif e.s and #content ~= e.s then
                     failures = failures + 1
                     FailAt[p] = now
@@ -3039,6 +3044,28 @@ UI.CopyBtnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 UI.CopyBtnStroke.Name = "CopyBtnStroke"
 
 MkPad(4, 4, 4, 4, UI.CopyBtn)
+
+UI.SaveBtn = MkEl("TextButton", {BackgroundColor3 = Color3.fromRGB(0, 99, 255), BorderSizePixel = 0,
+    FontFace = BuilderSans, LayoutOrder = 4, Name = "SaveBtn",
+    Size = UDim2.new(0.2, 0, 1, 0), Text = "Save",
+    TextColor3 = Color3.fromRGB(255, 255, 255), TextScaled = true,
+    TextWrapped = true}, UI.ExeBottomButtons)
+
+MkCorner(6, UI.SaveBtn)
+
+UI.SaveBtnStroke = MkStroke(Color3.fromRGB(0, 64, 180), UI.SaveBtn)
+UI.SaveBtnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+UI.SaveBtnStroke.Name = "SaveBtnStroke"
+
+MkPad(4, 4, 4, 4, UI.SaveBtn)
+
+UI.SaveBtn.MouseButton1Click:Connect(function()
+    if not ExeActiveTab then return end
+    UI.NameBox.Text = ""
+    UI.DescBox.Text = ""
+    UI.ScriptBox.Text = ExeActiveTab.inputBox.Text
+    UI.NewScriptFrame.Visible = true
+end)
 
 UI.SearchContent = MkEl("CanvasGroup", {BackgroundColor3 = Color3.fromRGB(18, 18, 18), BorderSizePixel = 0,
     LayoutOrder = 2, Name = "SearchContent",
