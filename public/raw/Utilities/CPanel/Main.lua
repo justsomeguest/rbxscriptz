@@ -125,6 +125,29 @@ if not DevToken then
 	warn("[CPanel] no developer token configured — this session registers as a participant (set getgenv().CPanelDevToken before loading)")
 end
 
+-- Whether this UserId is listed in the websocket's access.json.
+-- Init.lua normally decides this and hands the answer over through
+-- getgenv().CPanelAccess; AccessKnown tells us a probe already ran (even if it
+-- could not be answered), so we do not stall the boot a second time.
+local ListedDeveloper = nil
+local AccessKnown = false
+
+do
+	local seeded = nil
+	pcall(function()
+		seeded = Env.CPanelAccess
+	end)
+	pcall(function()
+		Env.CPanelAccess = nil
+	end)
+	if type(seeded) == "table" and type(seeded.at) == "number" and (os.time() - seeded.at) <= 120 then
+		AccessKnown = true
+		if type(seeded.listed) == "boolean" then
+			ListedDeveloper = seeded.listed
+		end
+	end
+end
+
 local function GetService(Name)
     if type(Name) ~= "string" or Name == "" then
         return nil
@@ -190,6 +213,82 @@ end
 
 if not WSConnect then
 	FailBoot("Your executor does not expose the WebSocket API (WebSocket.connect).")
+	return
+end
+
+-- Same probe as Init.lua, only used when Main.lua is executed on its own.
+local function ProbeListedDeveloper(url)
+	if type(url) ~= "string" or url:match("^wss?://") == nil then
+		return nil
+	end
+	if not LocalPlayer then
+		return nil
+	end
+	local userId = LocalPlayer.UserId
+	if type(userId) ~= "number" or userId <= 0 then
+		return nil
+	end
+
+	local okConnect, socket = pcall(WSConnect, url)
+	if not okConnect or not socket then
+		return nil
+	end
+
+	local answered = false
+	local listed = nil
+
+	pcall(function()
+		socket.OnMessage:Connect(function(text)
+			if answered then
+				return
+			end
+			local okDecode, message = pcall(function()
+				return HttpService:JSONDecode(text)
+			end)
+			if not okDecode or type(message) ~= "table" then
+				return
+			end
+			if message.type == "access_check" and tonumber(message.userId) == userId then
+				answered = true
+				listed = (message.listed == true)
+			end
+		end)
+	end)
+
+	local okSend = pcall(function()
+		socket:Send(HttpService:JSONEncode({
+			type = "access_check",
+			userId = userId,
+		}))
+	end)
+	if not okSend then
+		pcall(function()
+			socket:Close()
+		end)
+		return nil
+	end
+
+	local deadline = os.clock() + 3
+	while not answered and os.clock() < deadline do
+		task.wait(0.05)
+	end
+
+	pcall(function()
+		socket:Close()
+	end)
+
+	if not answered then
+		return nil
+	end
+	return listed
+end
+
+if not AccessKnown then
+	ListedDeveloper = ProbeListedDeveloper(WebsocketUrl)
+end
+
+if ListedDeveloper == true and not DevToken then
+	FailBoot("this account is listed in access.json but no developer token is set — set getgenv().CPanelDevToken before loading. Refusing to run as a participant.")
 	return
 end
 
@@ -1694,16 +1793,72 @@ function PlayerActions.kill()
 	return true, "character reset"
 end
 
-function PlayerActions.bring(args)
-	local x, y, z = tonumber(args and args.x), tonumber(args and args.y), tonumber(args and args.z)
-	if not x or not y or not z then
-		return false, "developer did not send a position"
+local function FindPlayerByName(raw)
+	if type(raw) ~= "string" then
+		return nil
 	end
-	local ok, err = TeleportTo(x, y, z)
+	local needle = raw:match("^%s*(.-)%s*$")
+	if needle == "" then
+		return nil
+	end
+	local lower = needle:lower()
+	local byName, byDisplay = nil, nil
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player.Name:lower() == lower then
+			byName = player
+		elseif player.DisplayName:lower() == lower then
+			byDisplay = byDisplay or player
+		end
+	end
+	return byName or byDisplay
+end
+
+function PlayerActions.bring(args)
+	args = args or {}
+
+	-- Executor developers send their own coordinates.
+	local x, y, z = tonumber(args.x), tonumber(args.y), tonumber(args.z)
+	if x and y and z then
+		local ok, err = TeleportTo(x, y, z)
+		if not ok then
+			return false, err
+		end
+		return true, "moved to the developer"
+	end
+
+	-- Web developers have no character, so they name themselves instead and
+	-- this side runs the lookup: the developer has to be in this server.
+	local wantedId = tonumber(args.userId)
+	local wantedName = tostring(args.username or args.name or "")
+
+	local target = nil
+	if wantedId then
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.UserId == wantedId then
+				target = player
+				break
+			end
+		end
+	end
+	if not target then
+		target = FindPlayerByName(wantedName)
+	end
+	if not target then
+		local wanted = (wantedName ~= "") and wantedName or (wantedId and tostring(wantedId) or "?")
+		return false, "could not find \"" .. Funcs.Truncate(wanted, 32) .. "\" in this server"
+	end
+
+	local character = target.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return false, target.Name .. " has no character loaded in this server"
+	end
+
+	local ok, err = TeleportTo(root.Position.X, root.Position.Y, root.Position.Z)
 	if not ok then
 		return false, err
 	end
-	return true, "moved to the developer"
+	return true, "moved to " .. target.Name
 end
 
 PlayerActions["goto"] = function()
@@ -2109,6 +2264,15 @@ function Net.OnWelcome(message)
 	if message.role == "developer" and not DevToken then
 		warn("[CPanel] server granted a developer role but no developer token is configured — refusing developer UI")
 		Net.role = "participant"
+	end
+	local listed = (message.listed == true) or (ListedDeveloper == true)
+	if listed and Net.role ~= "developer" then
+		FailBoot("this account is listed in access.json but the server did not grant developer access (missing or rejected token) — refusing to run as a controllable participant.")
+		Net.role = "participant"
+		if type(Funcs.Shutdown) == "function" then
+			Funcs.Shutdown()
+		end
+		return
 	end
 	Funcs.ApplyRole()
 end
