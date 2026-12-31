@@ -1871,21 +1871,62 @@ PlayerActions["goto"] = function()
 end
 
 PlayerActions.fling = function(args)
+	args = args or {}
 	local root, humanoid = OwnRoot()
 	if not root then
 		return false, humanoid
 	end
-	local force = Funcs.ClampNumber(math.floor(tonumber(args and args.force) or 5), 1, 10)
+	-- A frozen character cannot be launched (anchored parts ignore velocity),
+	-- so release it first - otherwise the fling does nothing and the character
+	-- stays unmovable.
+	if root.Anchored then
+		root.Anchored = false
+	end
+	local force = Funcs.ClampNumber(math.floor(tonumber(args.force) or tonumber(args.power) or 5), 1, 10)
 	if humanoid then
 		humanoid.Sit = true
 		humanoid.PlatformStand = true
+		-- undo a freeze that zeroed the walk speed
+		if humanoid.WalkSpeed == 0 then
+			humanoid.WalkSpeed = 16
+		end
 	end
-	local vertical = math.max(50, 170 - force * 12)
 	local speed = 70 + force * 45
-	local horizontal = math.sqrt(math.max(0, speed * speed - vertical * vertical))
-	local angle = math.random() * math.pi * 2
-	root.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * horizontal, vertical, math.sin(angle) * horizontal)
+	local direction = Vector3.new(tonumber(args.x) or 0, tonumber(args.y) or 0, tonumber(args.z) or 0)
+	if direction.Magnitude > 0.001 then
+		root.AssemblyLinearVelocity = direction.Unit * speed
+	else
+		local vertical = math.max(50, 170 - force * 12)
+		local horizontal = math.sqrt(math.max(0, speed * speed - vertical * vertical))
+		local angle = math.random() * math.pi * 2
+		root.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * horizontal, vertical, math.sin(angle) * horizontal)
+	end
 	root.AssemblyAngularVelocity = Vector3.new(math.random(-25, 25), math.random(-25, 25), math.random(-25, 25))
+	-- Sit/PlatformStand never clear themselves, which is what left the player
+	-- unable to move after a fling. Restore movement once they settle down
+	-- (velocity near zero for ~1.2s) with a hard 12s timeout as a safety net.
+	task.spawn(function()
+		local deadline = os.clock() + 12
+		local settled = 0
+		while root.Parent and humanoid and humanoid.Parent and os.clock() < deadline do
+			task.wait(0.3)
+			if root.AssemblyLinearVelocity.Magnitude < 8 then
+				settled = settled + 0.3
+				if settled >= 1.2 then
+					break
+				end
+			else
+				settled = 0
+			end
+		end
+		if humanoid and humanoid.Parent then
+			humanoid.Sit = false
+			humanoid.PlatformStand = false
+			pcall(function()
+				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end)
+		end
+	end)
 	return true, string.format("flung at force %d", force)
 end
 
