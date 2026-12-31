@@ -1995,6 +1995,35 @@ end
 Handlers.freeze = PlayerActionHandler("freeze")
 Handlers.unfreeze = PlayerActionHandler("unfreeze")
 Handlers.kill = PlayerActionHandler("kill")
+
+-- Force a fresh character: kill the current one (if alive) and immediately
+-- spawn a new one instead of waiting for the normal respawn timer.
+Handlers.respawn = function()
+	pcall(function()
+		local character = LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 then
+			humanoid.Health = 0
+		end
+	end)
+	task.delay(0.4, function()
+		pcall(function()
+			LocalPlayer:LoadCharacter()
+		end)
+	end)
+	return true, "respawning now"
+end
+
+-- Removes this participant from the server (their own client does the kick).
+Handlers.kick = function(args)
+	local reason = Funcs.SafeText(args and args.reason, 120, "Removed by CPanel")
+	task.delay(0, function()
+		pcall(function()
+			LocalPlayer:Kick(reason)
+		end)
+	end)
+	return true, "kicked: " .. reason
+end
 Handlers.bring = PlayerActionHandler("bring")
 Handlers.goto = PlayerActionHandler("goto")
 Handlers.fling = PlayerActionHandler("fling")
