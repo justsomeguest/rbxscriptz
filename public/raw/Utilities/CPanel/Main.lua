@@ -970,8 +970,30 @@ local function MakeOverlayGui(name)
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 3000
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = Hui
-	return gui
+	-- gethui() holders and CoreGui are both commonly blocked or hidden by
+	-- executors, so walk the candidates until one actually accepts the gui.
+	local function tryParent(parent)
+		if not parent then
+			return false
+		end
+		local ok = pcall(function()
+			gui.Parent = parent
+		end)
+		return ok and gui.Parent ~= nil
+	end
+	if tryParent(Hui) then
+		return gui
+	end
+	if tryParent(LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")) then
+		return gui
+	end
+	if tryParent(GetService("CoreGui")) then
+		return gui
+	end
+	pcall(function()
+		gui:Destroy()
+	end)
+	error("overlay gui could not be parented")
 end
 
 local function CharacterBoundCleanup(character, instance, connection)
@@ -1099,6 +1121,26 @@ function Audio.Play(args)
 		return false, "volume must be between 0.10 and 10.00"
 	end
 
+	-- Pressing play again on a paused sound resumes it instead of stacking a
+	-- second copy of the same asset.
+	if Audio.current and Audio.sounds[Audio.current] then
+		local current = Audio.current
+		local entry = Audio.sounds[current]
+		if entry.assetId == assetId then
+			local playing = false
+			pcall(function()
+				playing = current.Playing
+			end)
+			if not playing then
+				pcall(function()
+					current:Play()
+				end)
+				entry.playedAt = os.clock()
+				return true, string.format("resumed asset %d", assetId)
+			end
+		end
+	end
+
 	while CountSounds() >= MAX_ACTIVE_SOUNDS do
 		local oldest, oldestAt = nil, math.huge
 		for sound, entry in pairs(Audio.sounds) do
@@ -1160,6 +1202,16 @@ function Audio.StopCurrent()
 	local name = Audio.current.Name
 	Audio.StopByKey(name)
 	return true, "sound stopped"
+end
+
+function Audio.PauseCurrent()
+	if not Audio.current or not Audio.sounds[Audio.current] then
+		return false, "no active CPanel sound"
+	end
+	pcall(function()
+		Audio.current:Pause()
+	end)
+	return true, "sound paused"
 end
 
 function Audio.SetLoop(enabled)
@@ -1947,13 +1999,63 @@ Handlers.bring = PlayerActionHandler("bring")
 Handlers.goto = PlayerActionHandler("goto")
 Handlers.fling = PlayerActionHandler("fling")
 
+-- Roblox's own notification popup - used when the CPanel toast cannot be
+-- parented anywhere (some executors hide gethui()/CoreGui).
+local function ShowSystemNotification(title, text)
+	local starterGui = GetService("StarterGui")
+	for _ = 1, 3 do
+		local ok = pcall(function()
+			starterGui:SetCore("SendNotification", {
+				Title = title,
+				Text = text,
+				Duration = 6,
+			})
+		end)
+		if ok then
+			return true
+		end
+		task.wait(0.15)
+	end
+	return false
+end
+
 Handlers.notify = function(args)
-	local text = Funcs.SafeText(args and args.text, 140, "")
+	args = args or {}
+	-- Different dashboards send different keys: the in-game panel uses
+	-- `text`, the web dashboard used `message`. Accept them all.
+	local raw = args.text
+	if type(raw) ~= "string" then
+		raw = args.message
+	end
+	if type(raw) ~= "string" then
+		raw = args.msg
+	end
+	if type(raw) == "number" then
+		raw = tostring(raw)
+	end
+	local text = Funcs.SafeText(raw or "", 140, "")
 	if text == "" then
 		return false, "notification text is empty"
 	end
-	Funcs.StandaloneToast(Funcs.SafeText(args and args.title, 40, "CPanel"), text, "info")
-	return true, "notification shown"
+	local title = Funcs.SafeText(args.title, 40, "CPanel")
+
+	-- 1) CPanel panel-style toast on their screen
+	local shown = false
+	pcall(function()
+		shown = Funcs.StandaloneToast(title, text, "info") == true
+	end)
+	-- 2) Roblox's built-in notification
+	if not shown then
+		shown = ShowSystemNotification(title, text)
+	end
+	-- 3) last resort: a chat line so the message is never silently dropped
+	if not shown then
+		pcall(function()
+			LocalPlayer:Chat("[CPanel] " .. title .. ": " .. text)
+		end)
+		shown = true
+	end
+	return shown, shown and "notification shown" or "this client blocked every notification style"
 end
 
 Handlers.play_sound = function(args)
@@ -1961,6 +2063,9 @@ Handlers.play_sound = function(args)
 end
 Handlers.stop_sound = function()
 	return Audio.StopCurrent()
+end
+Handlers.pause_sound = function()
+	return Audio.PauseCurrent()
 end
 Handlers.loop_sound = function(args)
 	return Audio.SetLoop(args.enabled == true)
